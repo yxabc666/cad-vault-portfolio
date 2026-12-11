@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#040508">
   <meta name="color-scheme" content="dark">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="cad-release" content="20261211">
+  <meta name="cad-release" content="20261211-motion">
   <meta name="description" content="李昊轩的 CAD 课程作品集，展示工程图和加工检查过程。">
   <title>CAD VAULT · 李昊轩</title>
   <link rel="icon" href="data:,">
@@ -175,26 +175,40 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     .field[data-mode="static"] canvas, .field[data-mode="off"] { display: none; }
     .field-flow, .field-halo { position: absolute; inset: 0; pointer-events: none; }
     .field-flow {
-      display: none; inset: -23%; opacity: .78;
+      display: none; inset: -24%;
       background:
-        radial-gradient(ellipse at 28% 61%, transparent 28%, color-mix(in srgb,var(--red) 14%,transparent) 34%, transparent 40%),
-        radial-gradient(ellipse at 68% 34%, transparent 23%, color-mix(in srgb,var(--cyan) 21%,transparent) 28%, transparent 39%),
-        radial-gradient(ellipse at 54% 47%, transparent 43%, color-mix(in srgb,var(--cyan) 14%,transparent) 46%, transparent 51%),
-        radial-gradient(ellipse at 78% 72%, color-mix(in srgb,var(--red) 13%,transparent), transparent 60%);
+        radial-gradient(ellipse at 29% 51%, transparent 27%, color-mix(in srgb,var(--red) 22%,transparent) 32%, transparent 42%),
+        radial-gradient(ellipse at 61% 33%, transparent 21%, color-mix(in srgb,var(--cyan) 26%,transparent) 27%, transparent 41%),
+        radial-gradient(ellipse at 70% 65%, transparent 34%, color-mix(in srgb,var(--cyan) 22%,transparent) 39%, transparent 49%);
       will-change: transform;
-      animation: field-drift 13s ease-in-out infinite alternate;
+      animation: field-drift 8s ease-in-out infinite alternate;
+    }
+    .field-flow::after {
+      position: absolute; inset: 9% 4%; content: "";
+      background:
+        radial-gradient(ellipse at 70% 34%, transparent 28%, color-mix(in srgb,var(--cyan) 20%,transparent) 31%, transparent 37%),
+        radial-gradient(ellipse at 27% 63%, transparent 22%, color-mix(in srgb,var(--red) 21%,transparent) 27%, transparent 33%);
+      animation: field-counterflow 11s ease-in-out infinite alternate;
     }
     .field[data-mode="static"] .field-flow { display: block; }
     @keyframes field-drift {
-      from { transform: translate(-3%, -2%) rotate(-8deg) scale(1.04); }
-      to { transform: translate(5%, 3%) rotate(8deg) scale(1.17); }
+      from { transform: translate(-5%, -4%) rotate(-9deg) scale(1.04); }
+      to { transform: translate(7%, 5%) rotate(10deg) scale(1.16); }
+    }
+    @keyframes field-counterflow {
+      from { transform: translate(6%, 3%) skewX(-10deg); }
+      to { transform: translate(-5%, -5%) skewX(9deg); }
     }
     .field-halo {
+      inset: 0 auto auto 0;
+      width: min(620px, 90vw);
+      aspect-ratio: 1.15;
       opacity: var(--halo-alpha,0);
+      transform: translate3d(calc(var(--halo-x,62vw) - 50%), calc(var(--halo-y,31vh) - 50%), 0);
       background:
-        radial-gradient(ellipse 170px 150px at var(--halo-x,62%) var(--halo-y,31%), color-mix(in srgb,var(--cyan) 24%,transparent), transparent 93%),
-        radial-gradient(ellipse 380px 255px at var(--halo-x,62%) var(--halo-y,31%), color-mix(in srgb,var(--cyan) 12%,transparent), transparent 98%);
-      transition: opacity .26s ease;
+        radial-gradient(ellipse at center, color-mix(in srgb,var(--cyan) 35%,transparent), color-mix(in srgb,var(--cyan) 12%,transparent) 27%, transparent 62%),
+        radial-gradient(ellipse at 45% 54%, color-mix(in srgb,var(--cyan) 13%,transparent), transparent 65%);
+      transition: opacity .22s ease-out;
     }
     .site-header {
       position: fixed; z-index: 5; inset: 0 0 auto; min-height: var(--bar);
@@ -360,8 +374,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     .work-card::after, .focus-body .focus-detail::after {
       position: absolute; content: ""; inset: 0; pointer-events: none; opacity: var(--shine,0);
-      background: radial-gradient(ellipse 220px 140px at var(--card-x,50%) var(--card-y,50%),
-        color-mix(in srgb,var(--cyan) 18%,transparent),transparent 100%);
+      background: radial-gradient(ellipse 230px 145px at var(--card-x,50%) var(--card-y,50%),
+        color-mix(in srgb,var(--cyan) 25%,transparent),transparent 100%);
       transition: opacity .24s ease;
     }
     .work-card .compare { border-bottom: 1px solid var(--line); }
@@ -592,6 +606,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   let phase = 0;
   const point = [.54, .57];
   const cursor = [.54, .57];
+  const wake = [.54, .57];
+  let pointerPresent = false;
+  let activity = 0;
   let litCard = null;
   let pendingPointer = null;
   let pointerFrame = 0;
@@ -604,7 +621,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     precision PRECISION float;
     uniform vec2 size;
     uniform vec2 pointer;
+    uniform vec2 trailingPointer;
     uniform float time;
+    uniform float activity;
 
     float hash(vec2 p) {
       vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -633,21 +652,27 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     void main() {
       vec2 uv = gl_FragCoord.xy / size;
       vec2 p = (gl_FragCoord.xy - size*.5) / size.y;
-      vec2 mouse = (pointer-.5)*vec2(size.x/size.y,1.0);
+      vec2 aspect = vec2(size.x/size.y,1.0);
+      vec2 mouse = (pointer-.5)*aspect;
+      vec2 trail = (trailingPointer-.5)*aspect;
       vec2 offset = p - mouse;
-      float influence = exp(-4.0*dot(offset,offset));
-      vec2 domain = p + vec2(offset.y,-offset.x) * .49*influence;
-      vec2 coldCoord = domain*2.9 + vec2(time*.118,-time*.14);
-      vec2 warmCoord = domain*3.6 + vec2(-time*.081,time*.124);
+      vec2 after = p - trail;
+      float influence = exp(-5.3*dot(offset,offset));
+      float trailingLight = exp(-12.0*dot(after,after));
+      float speed = min(1.0, length(mouse-trail)*2.8);
+      vec2 domain = p + vec2(offset.y,-offset.x) * (.24+.64*activity)*influence;
+      domain += (mouse-trail) * speed*activity*trailingLight*.29;
+      vec2 coldCoord = domain*2.9 + vec2(time*.191,-time*.224);
+      vec2 warmCoord = domain*3.6 + vec2(-time*.143,time*.177);
       vec2 warped = vec2(textureField(coldCoord + 3.1), textureField(coldCoord - 7.2));
       float cold = textureField(coldCoord + 2.7*warped);
       float warm = textureField(warmCoord + 2.1*warped.yx);
-      float ribbon = domain.y - .23 + .19 * sin(domain.x*3.5 + time*.33) + (cold-.48)*.71;
-      float ember = domain.y - .17 - domain.x*.29 + (warm-.50)*.83;
-      float blueRidge = (exp(-abs(ribbon)*10.5) + .43*exp(-abs(ribbon-.19)*14.0)) * smoothstep(.10,.78,uv.x);
-      float redRidge = (exp(-abs(ember)*13.0) + .27*exp(-abs(ember+.16)*14.0)) * smoothstep(.10,.87,1.0-uv.x);
-      float blueFilaments = pow(.5+.5*sin(cold*42.0+domain.x*6.5-time*.46),5.0);
-      float redFilaments = pow(.5+.5*sin(warm*37.0-domain.x*4.0+time*.34),6.0);
+      float ribbon = domain.y - .25 + .19 * sin(domain.x*3.5 + time*.53) + (cold-.48)*.79;
+      float ember = domain.y - .16 - domain.x*.29 + .10*sin(domain.x*3.1-time*.45) + (warm-.50)*.86;
+      float blueRidge = (exp(-abs(ribbon)*10.0) + .48*exp(-abs(ribbon-.18)*14.0)) * smoothstep(.04,.72,uv.x);
+      float redRidge = (exp(-abs(ember)*12.0) + .32*exp(-abs(ember+.17)*14.0)) * smoothstep(.05,.76,1.0-uv.x);
+      float blueFilaments = pow(.5+.5*sin(cold*47.0+domain.x*6.5-time*.70),5.0);
+      float redFilaments = pow(.5+.5*sin(warm*40.0-domain.x*4.0+time*.62),6.0);
       float floorMask = 1.0 - smoothstep(.15,.55,uv.y);
       float depth = max(.12, .79-uv.y);
       vec2 floorCoordinate = vec2(domain.x/depth*4.2, 2.4/depth);
@@ -659,9 +684,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       vec3 cyan = vec3(0.0,229.0,255.0)/255.0;
       vec3 red = vec3(255.0,77.0,28.0)/255.0;
       vec3 slate = vec3(132.0,146.0,170.0)/255.0;
-      vec3 color = base + cyan * blueRidge*(.11+.23*blueFilaments);
-      color += red * redRidge*(.079+.17*redFilaments);
-      color += cyan * influence * (.025 + .032 * blueFilaments);
+      vec3 color = base + cyan * blueRidge*(.12+.32*blueFilaments);
+      color += red * redRidge*(.093+.22*redFilaments);
+      color += cyan * influence * (.014 + activity*(.031 + .12*blueFilaments*blueRidge));
+      color += cyan * trailingLight * activity * speed * (.042+.12*blueFilaments);
+      color += red * trailingLight * activity * speed * (.019+.075*redFilaments);
       color += slate*(elevationGrid*.025+bays*.027+floorGrid*.10+scan*.006);
       float grain = hash(floor(gl_FragCoord.xy) + floor(time*18.0) * vec2(17.0,3.0)) - .5;
       color += grain * .032;
@@ -695,7 +722,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const position = gl.getAttribLocation(program, "position");
     gl.enableVertexAttribArray(position);
     gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-    const uniforms = Object.fromEntries(["size","pointer","time"].map(name => [name, gl.getUniformLocation(program, name)]));
+    const uniforms = Object.fromEntries(["size","pointer","trailingPointer","time","activity"].map(name => [name, gl.getUniformLocation(program, name)]));
     return { gl, uniforms };
   }
 
@@ -706,7 +733,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   function draw() {
     const { gl, uniforms } = renderer;
-    const scale = Math.min(coarse ? .84 : 1, 1440 / innerWidth, 1024 / innerHeight);
+    const scale = Math.min(coarse ? .84 : 1, 1280 / innerWidth, 900 / innerHeight);
     const width = Math.max(1, Math.round(innerWidth * scale));
     const height = Math.max(1, Math.round(innerHeight * scale));
     if (canvas.width !== width || canvas.height !== height) {
@@ -716,7 +743,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     gl.uniform2f(uniforms.size, width, height);
     gl.uniform2f(uniforms.pointer, point[0], point[1]);
+    gl.uniform2f(uniforms.trailingPointer, wake[0], wake[1]);
     gl.uniform1f(uniforms.time, phase);
+    gl.uniform1f(uniforms.activity, reduced.matches ? 0 : activity);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -726,8 +755,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (now - last >= (coarse ? 43 : 31)) {
       phase += Math.min(80, now - last) / 1000;
       last = now;
-      point[0] += (cursor[0] - point[0]) * .105;
-      point[1] += (cursor[1] - point[1]) * .105;
+      for (let i = 0; i < point.length; i++) {
+        point[i] += (cursor[i] - point[i]) * .26;
+        wake[i] += (point[i] - wake[i]) * .10;
+      }
+      activity += ((pointerPresent ? 1 : 0) - activity) * .18;
       draw();
     }
     if (!reduced.matches) frame = requestAnimationFrame(step);
@@ -751,6 +783,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
 
   function clearPointer() {
+    pointerPresent = false;
     field.style.setProperty("--halo-alpha", "0");
     if (litCard) litCard.style.removeProperty("--shine");
     litCard = null;
@@ -760,11 +793,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     pointerFrame = 0;
     if (!active || !pendingPointer || reduced.matches || document.hidden) return;
     const {x, y, target} = pendingPointer;
+    pointerPresent = true;
     cursor[0] = x / innerWidth;
     cursor[1] = 1 - y / innerHeight;
     field.style.setProperty("--halo-x", x + "px");
     field.style.setProperty("--halo-y", y + "px");
-    field.style.setProperty("--halo-alpha", ".83");
+    field.style.setProperty("--halo-alpha", ".94");
     const card = target.closest(".work-card, .focus-detail");
     if (litCard && litCard !== card) litCard.style.removeProperty("--shine");
     litCard = card;
